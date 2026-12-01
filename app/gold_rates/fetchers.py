@@ -158,7 +158,7 @@ async def fetch_lalitha(client: httpx.AsyncClient, captured_at: datetime) -> Sou
             source_url=url,
             captured_at=captured_at,
         )
-        return _successful_result(source, url, only_gold_rates(rates))
+        return _successful_result(source, url, rates)
     except Exception as exc:
         return _failed_result(source, url, exc)
 
@@ -173,46 +173,55 @@ async def fetch_malabar(client: httpx.AsyncClient, captured_at: datetime) -> Sou
         "items { entry_date entry_time purity unit rate country state } } }"
     )
     try:
-        response = await client.get(
-            api_url,
-            params={
-                "query": query,
-                "variables": '{"filter":{"metal_type":"GOLD","country":"India"}}',
-            },
-            headers={**DEFAULT_HEADERS, "accept": "application/json", "referer": page_url},
-        )
-        response.raise_for_status()
-        payload = response.json()
-        if payload.get("errors"):
-            raise RuntimeError(str(payload["errors"]))
-
-        items = ((payload.get("data") or {}).get("getMetalRate") or {}).get("items") or []
         rates: list[GoldRate] = []
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            unit = str(item.get("unit") or "").lower()
-            if unit not in {"g", "gram", "grams", "grms"}:
-                continue
-            purity = infer_purity(str(item.get("purity") or ""))
-            amount = parse_money(item.get("rate"))
-            if purity not in {"14K", "18K", "21K", "22K", "24K"} or amount is None:
-                continue
-            timestamp = " ".join(
-                str(part) for part in (item.get("entry_date"), item.get("entry_time")) if part
+        for metal_type in ("GOLD", "SILVER"):
+            response = await client.get(
+                api_url,
+                params={
+                    "query": query,
+                    "variables": f'{{"filter":{{"metal_type":"{metal_type}","country":"India"}}}}',
+                },
+                headers={**DEFAULT_HEADERS, "accept": "application/json", "referer": page_url},
             )
-            rates.append(
-                GoldRate(
-                    source=source,
-                    purity=purity,
-                    rate_per_gram=amount,
-                    state=item.get("state") or None,
-                    captured_at=captured_at,
-                    source_url=page_url,
-                    note=f"Malabar API rate timestamp: {timestamp}" if timestamp else None,
+            response.raise_for_status()
+            payload = response.json()
+            if payload.get("errors"):
+                raise RuntimeError(str(payload["errors"]))
+
+            items = ((payload.get("data") or {}).get("getMetalRate") or {}).get("items") or []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                unit = str(item.get("unit") or "").lower()
+                if unit not in {"g", "gram", "grams", "grms"}:
+                    continue
+                raw_purity = str(item.get("purity") or "")
+                if metal_type == "SILVER":
+                    if raw_purity != "1000":
+                        continue
+                    purity = "Silver"
+                else:
+                    purity = infer_purity(raw_purity)
+                    if purity not in {"14K", "18K", "21K", "22K", "24K"}:
+                        continue
+                amount = parse_money(item.get("rate"))
+                if amount is None:
+                    continue
+                timestamp = " ".join(
+                    str(part) for part in (item.get("entry_date"), item.get("entry_time")) if part
                 )
-            )
-        return _successful_result(source, page_url, only_gold_rates(rates))
+                rates.append(
+                    GoldRate(
+                        source=source,
+                        purity=purity,
+                        rate_per_gram=amount,
+                        state=item.get("state") or None,
+                        captured_at=captured_at,
+                        source_url=page_url,
+                        note=f"Malabar API rate timestamp: {timestamp}" if timestamp else None,
+                    )
+                )
+        return _successful_result(source, page_url, rates)
     except Exception as exc:
         return _failed_result(source, page_url, exc)
 
@@ -256,7 +265,7 @@ def _extract_lalitha_rates(
     prices = data.get("prices") or {}
     state = data.get("state_name")
     rates: list[GoldRate] = []
-    for key, purity in (("gold_24kt", "24K"), ("gold_22kt", "22K")):
+    for key, purity in (("gold_24kt", "24K"), ("gold_22kt", "22K"), ("silver", "Silver")):
         item = prices.get(key)
         if not isinstance(item, dict) or item.get("price") is None:
             continue
