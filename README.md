@@ -50,7 +50,7 @@ The app will still fetch and render data, but it will skip SMTP delivery.
 - Each jeweller fetcher is isolated. If one site is down or changes markup, the email still includes rates from the other sources and marks the failed source clearly.
 - Rates are normalized to INR per gram. If a source returns a 10 gram rate, the service divides it by 10.
 - Kalyan uses the POST API details supplied in the request.
-- Bhima is scraped from its gold-rates page, with a fallback to the dev gold-rates page currently exposing the same content shape.
+- Bhima Jewels rates are read from the public JSON endpoint used by its store-wise metal-rates page. The returned store rates are per gram and include making charges.
 - GRT is parsed from the homepage/header text and broad page text because the rate is rendered in the visible site header rather than a stable public API.
 - Lalitha uses the direct API supplied in the request.
 
