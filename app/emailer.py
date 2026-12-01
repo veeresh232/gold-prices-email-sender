@@ -23,7 +23,7 @@ def render_email_html(report: RateReport) -> str:
 
 
 def render_email_text(report: RateReport) -> str:
-    lines = [f"Gold rates generated at {report.generated_at:%d %b %Y, %I:%M %p %Z}", ""]
+    lines = [f"Gold & silver rates generated at {report.generated_at:%d %b %Y, %I:%M %p %Z}", ""]
     for result in report.results:
         if result.status != FetchStatus.SUCCESS:
             lines.append(f"{result.source}: failed - {result.error}")
@@ -72,7 +72,7 @@ def _login_if_configured(smtp: smtplib.SMTP, settings: Settings) -> None:
 def build_email_subject(report: RateReport, settings: Settings) -> str:
     generated = report.generated_at.astimezone(ZoneInfo(settings.app_timezone))
     timestamp = generated.strftime("%Y-%m-%d %H:%M:%S %Z")
-    return f"Gold rates in INR per gram | {timestamp}"
+    return f"Gold & silver rates in INR per gram | {timestamp}"
 
 
 def format_inr(amount: Decimal) -> str:
