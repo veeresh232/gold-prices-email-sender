@@ -95,11 +95,25 @@ async def fetch_grt(client: httpx.AsyncClient, captured_at: datetime) -> SourceR
 
 async def fetch_bhima(client: httpx.AsyncClient, captured_at: datetime) -> SourceResult:
     source = "Bhima Jewellers"
-    urls = ["https://www.bhimagold.com/gold-rates", "https://dev.bhimagold.com/gold-rates"]
-    last_error: Exception | None = None
+    # The staging host is access restricted and may return a misleading 403.
+    # The live homepage also publishes the online per-gram rates, so use it as
+    # a public fallback if the dedicated rates page is unavailable.
+    urls = ["https://www.bhimagold.com/gold-rates", "https://www.bhimagold.com/"]
+    errors: list[str] = []
     for url in urls:
         try:
-            response = await client.get(url, headers=DEFAULT_HEADERS, follow_redirects=True)
+            response = await client.get(
+                url,
+                headers={
+                    **DEFAULT_HEADERS,
+                    "referer": "https://www.bhimagold.com/",
+                    "sec-fetch-dest": "document",
+                    "sec-fetch-mode": "navigate",
+                    "sec-fetch-site": "same-origin",
+                    "upgrade-insecure-requests": "1",
+                },
+                follow_redirects=True,
+            )
             response.raise_for_status()
             rates = extract_rates_from_text(
                 text=soup_text(response.text),
@@ -108,10 +122,13 @@ async def fetch_bhima(client: httpx.AsyncClient, captured_at: datetime) -> Sourc
                 captured_at=captured_at,
                 note="Online rates shown by Bhima.",
             )
-            return _successful_result(source, str(response.url), only_gold_rates(rates))
+            gold_rates = only_gold_rates(rates)
+            if gold_rates:
+                return _successful_result(source, str(response.url), gold_rates)
+            errors.append(f"{response.url}: no gold rates could be parsed")
         except Exception as exc:
-            last_error = exc
-    return _failed_result(source, urls[0], last_error or RuntimeError("No Bhima URLs configured"))
+            errors.append(f"{url}: {exc}")
+    return _failed_result(source, urls[0], RuntimeError("; ".join(errors)))
 
 
 async def fetch_lalitha(client: httpx.AsyncClient, captured_at: datetime) -> SourceResult:
