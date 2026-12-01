@@ -11,7 +11,9 @@ from app.config import Settings
 from app.gold_rates.utils import (
     extract_rates_from_json,
     extract_rates_from_text,
+    infer_purity,
     only_gold_rates,
+    parse_money,
     soup_text,
 )
 from app.models import FetchStatus, GoldRate, SourceResult
@@ -94,41 +96,53 @@ async def fetch_grt(client: httpx.AsyncClient, captured_at: datetime) -> SourceR
 
 
 async def fetch_bhima(client: httpx.AsyncClient, captured_at: datetime) -> SourceResult:
-    source = "Bhima Jewellers"
-    # The staging host is access restricted and may return a misleading 403.
-    # The live homepage also publishes the online per-gram rates, so use it as
-    # a public fallback if the dedicated rates page is unavailable.
-    urls = ["https://www.bhimagold.com/gold-rates", "https://www.bhimagold.com/"]
-    errors: list[str] = []
-    for url in urls:
-        try:
-            response = await client.get(
-                url,
-                headers={
-                    **DEFAULT_HEADERS,
-                    "referer": "https://www.bhimagold.com/",
-                    "sec-fetch-dest": "document",
-                    "sec-fetch-mode": "navigate",
-                    "sec-fetch-site": "same-origin",
-                    "upgrade-insecure-requests": "1",
-                },
-                follow_redirects=True,
+    source = "Bhima Jewels"
+    page_url = "https://www.bhimajewels.com/metal-rate"
+    api_url = "https://engine.kartmax.in/api/cart/metal-rates"
+    try:
+        response = await client.get(
+            api_url,
+            headers={
+                **DEFAULT_HEADERS,
+                "accept": "application/json",
+                "origin": "https://www.bhimajewels.com",
+                "referer": page_url,
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not payload.get("success"):
+            raise RuntimeError(payload.get("message") or "Bhima API did not return rates")
+
+        rates: list[GoldRate] = []
+        for item in payload.get("data") or []:
+            if not isinstance(item, dict):
+                continue
+            purity = infer_purity(str(item.get("purity") or ""))
+            amount = parse_money(item.get("metal_rate"))
+            if purity not in {"18K", "22K", "24K"} or amount is None:
+                continue
+
+            store = item.get("get_store") or {}
+            store_name = store.get("name") if isinstance(store, dict) else None
+            cluster = item.get("cluster_code")
+            note_parts = [part for part in (store_name, "Rates include making charges") if part]
+            rates.append(
+                GoldRate(
+                    source=source,
+                    purity=purity,
+                    rate_per_gram=amount,
+                    state=cluster,
+                    captured_at=captured_at,
+                    source_url=page_url,
+                    note="; ".join(note_parts) or None,
+                )
             )
-            response.raise_for_status()
-            rates = extract_rates_from_text(
-                text=soup_text(response.text),
-                source=source,
-                source_url=str(response.url),
-                captured_at=captured_at,
-                note="Online rates shown by Bhima.",
-            )
-            gold_rates = only_gold_rates(rates)
-            if gold_rates:
-                return _successful_result(source, str(response.url), gold_rates)
-            errors.append(f"{response.url}: no gold rates could be parsed")
-        except Exception as exc:
-            errors.append(f"{url}: {exc}")
-    return _failed_result(source, urls[0], RuntimeError("; ".join(errors)))
+        if not rates:
+            raise RuntimeError("Bhima API returned no supported gold rates")
+        return _successful_result(source, page_url, only_gold_rates(rates))
+    except Exception as exc:
+        return _failed_result(source, page_url, exc)
 
 
 async def fetch_lalitha(client: httpx.AsyncClient, captured_at: datetime) -> SourceResult:
