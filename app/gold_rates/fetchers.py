@@ -163,10 +163,70 @@ async def fetch_lalitha(client: httpx.AsyncClient, captured_at: datetime) -> Sou
         return _failed_result(source, url, exc)
 
 
+async def fetch_malabar(client: httpx.AsyncClient, captured_at: datetime) -> SourceResult:
+    source = "Malabar Gold & Diamonds"
+    page_url = "https://www.malabargoldanddiamonds.com/in/pan-india/en/live-gold-rate.html"
+    api_url = "https://www.malabargoldanddiamonds.com/graphql-magento"
+    query = (
+        "query getMetalRate($filter: MetalRateFilterInput) { "
+        "getMetalRate(filter: $filter) { "
+        "items { entry_date entry_time purity unit rate country state } } }"
+    )
+    try:
+        response = await client.get(
+            api_url,
+            params={
+                "query": query,
+                "variables": '{"filter":{"metal_type":"GOLD","country":"India"}}',
+            },
+            headers={**DEFAULT_HEADERS, "accept": "application/json", "referer": page_url},
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if payload.get("errors"):
+            raise RuntimeError(str(payload["errors"]))
+
+        items = ((payload.get("data") or {}).get("getMetalRate") or {}).get("items") or []
+        rates: list[GoldRate] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            unit = str(item.get("unit") or "").lower()
+            if unit not in {"g", "gram", "grams", "grms"}:
+                continue
+            purity = infer_purity(str(item.get("purity") or ""))
+            amount = parse_money(item.get("rate"))
+            if purity not in {"14K", "18K", "21K", "22K", "24K"} or amount is None:
+                continue
+            timestamp = " ".join(
+                str(part) for part in (item.get("entry_date"), item.get("entry_time")) if part
+            )
+            rates.append(
+                GoldRate(
+                    source=source,
+                    purity=purity,
+                    rate_per_gram=amount,
+                    state=item.get("state") or None,
+                    captured_at=captured_at,
+                    source_url=page_url,
+                    note=f"Malabar API rate timestamp: {timestamp}" if timestamp else None,
+                )
+            )
+        return _successful_result(source, page_url, only_gold_rates(rates))
+    except Exception as exc:
+        return _failed_result(source, page_url, exc)
+
+
 async def fetch_sources(settings: Settings, captured_at: datetime) -> list[SourceResult]:
     timeout = httpx.Timeout(settings.http_timeout_seconds)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-        fetchers: tuple[Fetcher, ...] = (fetch_kalyan, fetch_grt, fetch_bhima, fetch_lalitha)
+        fetchers: tuple[Fetcher, ...] = (
+            fetch_kalyan,
+            fetch_grt,
+            fetch_bhima,
+            fetch_lalitha,
+            fetch_malabar,
+        )
         return await asyncio.gather(*(fetcher(client, captured_at) for fetcher in fetchers))
 
 
