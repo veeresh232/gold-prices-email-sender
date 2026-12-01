@@ -1,6 +1,6 @@
 # Gold Rate Mailer
 
-A Python backend that fetches gold rates in INR per gram from Kalyan, GRT, Bhima, Lalitha, and Malabar Gold & Diamonds, then emails a polished HTML report.
+A Python backend that fetches gold rates in INR per gram from Kalyan, GRT, Bhima, Lalitha, and Malabar Gold & Diamonds. Lalitha and Malabar also provide silver rates. It emails a polished HTML report.
 
 The scheduler sends once when the app starts and then runs daily at **10:00 AM** and **7:00 PM** India time.
 
@@ -53,5 +53,6 @@ The app will still fetch and render data, but it will skip SMTP delivery.
 - Bhima Jewels rates are read from the public JSON endpoint used by its store-wise metal-rates page. The returned store rates are per gram and include making charges.
 - GRT is parsed from the homepage/header text and broad page text because the rate is rendered in the visible site header rather than a stable public API.
 - Lalitha uses the direct API supplied in the request.
-- Malabar Gold & Diamonds rates are read from the public GraphQL endpoint used by its live gold-rate page. The fetcher includes supported karat rates per gram and records the API update timestamp.
+- Lalitha's public pricing API includes a silver price per gram.
+- Malabar Gold & Diamonds rates are read from the public GraphQL endpoint used by its live rate page. The fetcher includes supported gold karat rates and its 1000-purity silver rate per gram, with API update timestamps.
 
