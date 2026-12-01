@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gold rates</title>
+  </head>
+  <body style="margin:0;background:#f7f3ea;font-family:Inter,Segoe UI,Arial,sans-serif;color:#251f17;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f3ea;padding:28px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:760px;background:#fffaf0;border:1px solid #eadfc9;border-radius:18px;overflow:hidden;box-shadow:0 18px 42px rgba(107,79,33,.13);">
+            <tr>
+              <td style="padding:30px 32px;background:#2d2417;color:#fff7e7;">
+                <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#f2c66d;">Daily bullion watch</div>
+                <h1 style="margin:8px 0 8px;font-size:30px;line-height:1.2;font-weight:800;">Gold rates in INR per gram</h1>
+                <div style="font-size:15px;color:#decfb5;">Generated at {{ report.generated_at.strftime("%d %b %Y, %I:%M %p %Z") }}</div>
+              </td>
+            </tr>
+            {% if best_22k %}
+            <tr>
+              <td style="padding:22px 32px;background:#fff4d8;border-bottom:1px solid #eadfc9;">
+                <div style="font-size:13px;color:#72501b;text-transform:uppercase;letter-spacing:.06em;">Lowest 22K rate today</div>
+                <div style="font-size:24px;font-weight:800;color:#251f17;margin-top:4px;">{{ best_22k[0] }} · {{ format_inr(best_22k[1]) }}/g</div>
+              </td>
+            </tr>
+            {% endif %}
+            <tr>
+              <td style="padding:28px 32px;">
+                {% for result in report.results %}
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #efe4cf;border-radius:14px;overflow:hidden;background:#ffffff;">
+                  <tr>
+                    <td style="padding:16px 18px;background:#fbf6eb;border-bottom:1px solid #efe4cf;">
+                      <div style="font-size:18px;font-weight:800;color:#2d2417;">{{ result.source }}</div>
+                      {% if result.source_url %}
+                      <div style="font-size:12px;color:#746957;margin-top:3px;">{{ result.source_url }}</div>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% if result.status == "success" %}
+                  <tr>
+                    <td style="padding:0 18px 16px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                        {% for rate in result.rates %}
+                        <tr>
+                          <td style="padding:15px 0;border-bottom:1px solid #f0eadf;">
+                            <div style="font-size:13px;color:#7a6d5a;">{{ rate.purity }}{% if rate.city or rate.state %} · {{ rate.city or rate.state }}{% endif %}</div>
+                            <div style="font-size:22px;font-weight:800;color:#15110b;margin-top:3px;">{{ format_inr(rate.rate_per_gram) }} <span style="font-size:13px;font-weight:600;color:#7a6d5a;">/ gram</span></div>
+                          </td>
+                        </tr>
+                        {% endfor %}
+                      </table>
+                    </td>
+                  </tr>
+                  {% else %}
+                  <tr>
+                    <td style="padding:18px;color:#8a3324;background:#fff7f4;font-size:14px;line-height:1.5;">
+                      Could not fetch this source right now. {{ result.error }}
+                    </td>
+                  </tr>
+                  {% endif %}
+                </table>
+                {% endfor %}
+                <div style="padding:10px 2px 0;color:#766a58;font-size:12px;line-height:1.5;">
+                  Rates are scraped from public jeweller pages/APIs and normalized to INR per gram. Please verify with the jeweller before purchasing.
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+
